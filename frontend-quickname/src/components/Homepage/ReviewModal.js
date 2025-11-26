@@ -409,8 +409,6 @@
 
 
 
-
-
 import React, { useState } from 'react';
 
 const ReviewModal = ({ onClose, onReviewSubmit }) => {
@@ -610,7 +608,7 @@ const ReviewModal = ({ onClose, onReviewSubmit }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = validateForm();
-
+    
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
@@ -619,51 +617,62 @@ const ReviewModal = ({ onClose, onReviewSubmit }) => {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/api/reviews/", {
+      // Prepare payload for backend
+      const payload = {
+        name: review.name.trim(),
+        email: review.email.trim(),
+        rating: review.rating,
+        comment: review.comment.trim(),
+      };
+
+      // Send to Django backend
+      const response = await fetch("http://127.0.0.1:8000/api/submit-review/", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          name: review.name.trim(),
-          email: review.email.trim(),
-          rating: review.rating,
-          comment: review.comment.trim(),
-        }),
+        body: JSON.stringify(payload),
       });
 
-      const text = await response.text();
-
       if (!response.ok) {
-        // Backend returned error (HTML or JSON)
-        console.error("Backend error:", text);
-        alert("Error submitting review. Please try again.");
-      } else {
-        let result;
-        try {
-          result = JSON.parse(text); // try parsing JSON
-        } catch {
-          result = text; // fallback if backend returned plain text
+        const err = await response.json();
+        console.log("Validation Errors:", err);
+        
+        // Handle backend validation errors
+        if (err.errors) {
+          setErrors(err.errors);
+        } else {
+          throw new Error(err.message || `HTTP error! status: ${response.status}`);
         }
-
-        console.log("Review submitted:", result);
-        alert("Thank you for your review! It has been published successfully.");
-
-        if (onReviewSubmit) {
-          onReviewSubmit({
-            id: Date.now(),
-            ...review,
-            date: new Date().toISOString().split('T')[0],
-            status: 'approved'
-          });
-        }
-
-        onClose();
+        return;
       }
 
+      const data = await response.json();
+      console.log("Review submitted:", data);
+
+      // Create frontend review object for immediate UI update
+      const newReview = {
+        id: Date.now(),
+        name: review.name.trim(),
+        email: review.email.trim(),
+        rating: review.rating,
+        comment: review.comment.trim(),
+        date: new Date().toISOString().split('T')[0],
+        status: 'approved',
+        avatar: review.name.trim().split(' ').map(n => n[0]).join('').toUpperCase()
+      };
+
+      // Call the callback to update parent component
+      if (onReviewSubmit) {
+        onReviewSubmit(newReview);
+      }
+
+      alert('Thank you for your review! It has been published successfully.');
+      onClose();
+
     } catch (error) {
-      console.error("Error submitting review:", error);
-      alert("There was an error submitting your review. Please check your connection and try again.");
+      console.error('Error submitting review:', error);
+      alert(`There was an error submitting your review: ${error.message}. Please try again.`);
     } finally {
       setIsSubmitting(false);
     }

@@ -576,7 +576,6 @@
 
 
 
-
 import React, { useState, useEffect } from 'react';
 
 const Reviews = ({ onWriteReview, reviews: propReviews }) => {
@@ -585,65 +584,118 @@ const Reviews = ({ onWriteReview, reviews: propReviews }) => {
   const [isMobile, setIsMobile] = useState(false);
   const [isTablet, setIsTablet] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-  // Fetch reviews from backend
+  // Fetch reviews from API
   const fetchReviews = async () => {
     try {
-      setLoading(true);
-      setError(null);
-      const response = await fetch('http://127.0.0.1:8000/api/reviews/');
-      
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+      setIsLoading(true);
+
+      const response = await fetch('http://127.0.0.1:8000/api/list-reviews/');
+
+      if (response.ok) {
+        const data = await response.json();
+
+        // Format backend reviews for your frontend structure
+        const formatted = data.map((review) => ({
+          id: review.id,
+          name: review.name || "Anonymous", // Use backend name if available, otherwise fallback
+          rating: review.rating,
+          comment: review.comment,
+          date: review.created_at,        // using backend created_at
+          avatar: (review.name || "A").charAt(0).toUpperCase(), // First letter of name or "A"
+        }));
+
+        setReviews(formatted);
+
+      } else {
+        console.error("Failed to fetch reviews");
+        // Fallback to localStorage or propReviews
+        handleFallbackReviews();
       }
-      
-      const data = await response.json();
-      
-      // Format the reviews to match our component structure
-      const formattedReviews = data.map((review) => ({
-        id: review.id,
-        name: review.user?.full_name || review.user?.username || 'Guest User',
-        rating: review.rating || 0,
-        date: review.created_at || review.date || new Date().toISOString().split('T')[0],
-        comment: review.comment || '',
-        avatar: review.user
-          ? review.user.full_name
-              ? review.user.full_name
-                  .split(' ')
-                  .map((n) => n[0])
-                  .join('')
-                  .toUpperCase()
-              : review.user.username
-                  ? review.user.username.slice(0, 2).toUpperCase()
-                  : 'GU'
-          : 'GU',
-      }));
-      
-      setReviews(formattedReviews);
-      
-      // Also save to localStorage as backup
-      localStorage.setItem('quickmed-reviews', JSON.stringify(formattedReviews));
-      
     } catch (error) {
-      console.error('Failed to load reviews from backend:', error);
-      setError('Failed to load reviews. Showing cached reviews instead.');
-      // Fallback to localStorage if backend fails
-      const savedReviews = localStorage.getItem('quickmed-reviews');
-      if (savedReviews) {
-        setReviews(JSON.parse(savedReviews));
-      }
+      console.error("Error fetching reviews:", error);
+      handleFallbackReviews();
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
-  // Use propReviews if provided, otherwise load from backend/localStorage
+  // Handle fallback when API fails
+  const handleFallbackReviews = () => {
+    if (propReviews && propReviews.length > 0) {
+      setReviews(propReviews);
+    } else {
+      const savedReviews = localStorage.getItem('quickmed-reviews');
+      if (savedReviews) {
+        setReviews(JSON.parse(savedReviews));
+      } else {
+        // Initialize with default reviews if none exist
+        initializeDefaultReviews();
+      }
+    }
+  };
+
+  // Initialize default reviews
+  const initializeDefaultReviews = () => {
+    const defaultReviews = [
+      {
+        id: 1,
+        name: 'Rahul Sharma',
+        rating: 5,
+        date: '2024-01-15',
+        comment: 'QuickMed saved me during my emergency! The medicine delivery was super fast - received within 25 minutes. Highly recommended!',
+        avatar: 'RS'
+      },
+      {
+        id: 2,
+        name: 'Priya Patel',
+        rating: 4,
+        date: '2024-01-12',
+        comment: 'Excellent service! The doctor consultation was smooth and the medicine reached within 30 minutes as promised.',
+        avatar: 'PP'
+      },
+      {
+        id: 3,
+        name: 'Ankit Verma',
+        rating: 5,
+        date: '2024-01-10',
+        comment: 'Best healthcare app I have used. The live tracking feature is amazing and the doctors are very professional.',
+        avatar: 'AV'
+      },
+      {
+        id: 4,
+        name: 'Sneha Reddy',
+        rating: 5,
+        date: '2024-01-08',
+        comment: '24/7 doctor consultation is a lifesaver! Got immediate help for my child fever at midnight.',
+        avatar: 'SR'
+      },
+      {
+        id: 5,
+        name: 'Vikram Singh',
+        rating: 4,
+        date: '2024-01-05',
+        comment: 'Great platform for medicine delivery. The delivery executive was very professional and polite.',
+        avatar: 'VS'
+      },
+      {
+        id: 6,
+        name: 'Meera Joshi',
+        rating: 5,
+        date: '2024-01-03',
+        comment: 'The OTC products section is very comprehensive. Found all my regular health supplements easily.',
+        avatar: 'MJ'
+      }
+    ];
+    setReviews(defaultReviews);
+    localStorage.setItem('quickmed-reviews', JSON.stringify(defaultReviews));
+  };
+
+  // Use propReviews if provided, otherwise load from API or localStorage
   useEffect(() => {
     if (propReviews && propReviews.length > 0) {
       setReviews(propReviews);
-      setLoading(false);
     } else {
       fetchReviews();
     }
@@ -665,9 +717,9 @@ const Reviews = ({ onWriteReview, reviews: propReviews }) => {
     return () => window.removeEventListener('resize', checkScreenSize);
   }, []);
 
-  // Save reviews to localStorage whenever reviews change (as backup)
+  // Save reviews to localStorage whenever reviews change (for fallback)
   useEffect(() => {
-    if (reviews.length > 0 && !propReviews) {
+    if (reviews.length > 0 && (!propReviews || propReviews.length === 0)) {
       localStorage.setItem('quickmed-reviews', JSON.stringify(reviews));
     }
   }, [reviews, propReviews]);
@@ -681,9 +733,7 @@ const Reviews = ({ onWriteReview, reviews: propReviews }) => {
     
     const ratingDistribution = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
     reviews.forEach(review => {
-      if (review.rating >= 1 && review.rating <= 5) {
-        ratingDistribution[review.rating]++;
-      }
+      ratingDistribution[review.rating]++;
     });
 
     const ratingBars = [5, 4, 3, 2, 1].map(stars => ({
@@ -700,60 +750,8 @@ const Reviews = ({ onWriteReview, reviews: propReviews }) => {
   // Get reviews to display (show first 6 by default, or all if showAllReviews is true)
   const displayedReviews = showAllReviews ? reviews : reviews.slice(0, 6);
 
-  const renderStars = (rating) => {
-    const stars = [];
-    for (let i = 1; i <= 5; i++) {
-      if (i <= rating) {
-        // Filled star (golden)
-        stars.push(
-          <span key={i} style={{ color: '#FFD700', fontSize: 'inherit' }}>
-            ⭐
-          </span>
-        );
-      } else {
-        // Empty star (gray)
-        stars.push(
-          <span key={i} style={{ color: '#DDDDDD', fontSize: 'inherit' }}>
-            ☆
-          </span>
-        );
-      }
-    }
-    return <div style={{ display: 'inline-block' }}>{stars}</div>;
-  };
-
-  const formatDate = (dateString) => {
-    try {
-      const options = { year: 'numeric', month: 'long', day: 'numeric' };
-      return new Date(dateString).toLocaleDateString(undefined, options);
-    } catch (error) {
-      return dateString;
-    }
-  };
-
-  const isNewReview = (reviewDate) => {
-    try {
-      const reviewDateObj = new Date(reviewDate);
-      const currentDate = new Date();
-      const diffTime = Math.abs(currentDate - reviewDateObj);
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      return diffDays <= 7; // Consider reviews from last 7 days as new
-    } catch (error) {
-      return false;
-    }
-  };
-
-  // Generate floating elements
-  const floatingElements = Array.from({ length: isMobile ? 8 : 15 }, (_, i) => ({
-    id: i,
-    size: Math.random() * (isMobile ? 50 : 100) + (isMobile ? 30 : 50),
-    left: Math.random() * 100,
-    top: Math.random() * 100,
-    animationDelay: Math.random() * 5,
-  }));
-
-  // Styles (same as your original)
   const styles = {
+    // Main Reviews Section with Bubble Background
     reviews: {
       minHeight: '100vh',
       background: 'linear-gradient(135deg, #F7D9EB 0%, #ffffff 50%, #F7D9EB 100%)',
@@ -806,6 +804,12 @@ const Reviews = ({ onWriteReview, reviews: propReviews }) => {
       opacity: isVisible ? 1 : 0,
       transform: isVisible ? 'translateY(0)' : 'translateY(30px)',
       transition: 'all 0.8s ease-out 0.2s',
+    },
+    loadingText: {
+      textAlign: 'center',
+      fontSize: isMobile ? '1rem' : '1.2rem',
+      color: '#7C2A62',
+      margin: '2rem 0',
     },
     ratingSummary: {
       display: 'grid',
@@ -1014,19 +1018,52 @@ const Reviews = ({ onWriteReview, reviews: propReviews }) => {
       fontSize: isMobile ? '0.8rem' : '0.9rem',
       marginBottom: '1rem',
       fontStyle: 'italic',
-    },
-    loadingError: {
-      textAlign: 'center',
-      padding: '2rem',
-      color: '#7C2A62',
-      fontSize: '1.1rem',
-    },
-    loadingSpinner: {
-      textAlign: 'center',
-      padding: '2rem',
-      color: '#7C2A62',
     }
   };
+
+  const renderStars = (rating) => {
+    const stars = [];
+    for (let i = 1; i <= 5; i++) {
+      if (i <= rating) {
+        // Filled star (golden)
+        stars.push(
+          <span key={i} style={{ color: '#FFD700', fontSize: 'inherit' }}>
+            ⭐
+          </span>
+        );
+      } else {
+        // Empty star (gray)
+        stars.push(
+          <span key={i} style={{ color: '#DDDDDD', fontSize: 'inherit' }}>
+            ☆
+          </span>
+        );
+      }
+    }
+    return <div style={{ display: 'inline-block' }}>{stars}</div>;
+  };
+
+  const formatDate = (dateString) => {
+    const options = { year: 'numeric', month: 'long', day: 'numeric' };
+    return new Date(dateString).toLocaleDateString(undefined, options);
+  };
+
+  const isNewReview = (reviewDate) => {
+    const reviewDateObj = new Date(reviewDate);
+    const currentDate = new Date();
+    const diffTime = Math.abs(currentDate - reviewDateObj);
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return diffDays <= 7; // Consider reviews from last 7 days as new
+  };
+
+  // Generate floating elements
+  const floatingElements = Array.from({ length: isMobile ? 8 : 15 }, (_, i) => ({
+    id: i,
+    size: Math.random() * (isMobile ? 50 : 100) + (isMobile ? 30 : 50),
+    left: Math.random() * 100,
+    top: Math.random() * 100,
+    animationDelay: Math.random() * 5,
+  }));
 
   return (
     <section style={styles.reviews}>
@@ -1055,14 +1092,8 @@ const Reviews = ({ onWriteReview, reviews: propReviews }) => {
           See what our patients say about their experience with QuickMed
         </p>
 
-        {loading ? (
-          <div style={styles.loadingSpinner}>
-            <p>Loading reviews...</p>
-          </div>
-        ) : error ? (
-          <div style={styles.loadingError}>
-            <p>{error}</p>
-          </div>
+        {isLoading ? (
+          <div style={styles.loadingText}>Loading reviews...</div>
         ) : (
           <>
             {/* Rating Summary Section */}

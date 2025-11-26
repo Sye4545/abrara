@@ -1,6 +1,7 @@
 from django.urls import path
-from .views import reviews_api
+from .views import submit_review, list_reviews
 
 urlpatterns = [
-    path('reviews/', reviews_api, name='reviews_api'),
+    path('submit-review/', submit_review),
+    path('list-reviews/', list_reviews),
 ]
